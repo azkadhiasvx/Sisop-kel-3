@@ -1,0 +1,23 @@
+nginx
+server {
+    listen 80;
+    server_name ${DOMAIN_NAME};
+
+    location / {
+        proxy_pass http://127.0.0.1:${APP_PORT};
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+
+        proxy_connect_timeout 5s;
+        proxy_read_timeout 60s;
+        proxy_intercept_errors on;
+    }
+
+    error_page 502 503 504 /custom_50x.html;
+    location = /custom_50x.html {
+        default_type text/html;
+        return 503 '<!DOCTYPE html><html><head><title>503 Service Unavailable</title></head><body><h1>503 - Layanan Sedang Sibuk</h1><p>Silakan coba beberapa saat lagi.</p></body></html>';
+    }
+}
