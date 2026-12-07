@@ -1,0 +1,13 @@
+/var/log/webapp/*.log /var/log/nginx/*.log {
+    daily
+    missingok
+    rotate 30
+    compress
+    delaycompress
+    notifempty
+    create 0640 webapp webapp
+    sharedscripts
+    postrotate
+        /usr/bin/systemctl reload nginx webapp.service >/dev/null 2>&1 || true
+    endscript
+}
