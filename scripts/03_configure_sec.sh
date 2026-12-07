@@ -1,4 +1,3 @@
-bash
 #!/usr/bin/env bash
 # Modul fungsi security hardening, firewalld, logrotate, dan FIM (di-source oleh deploy.sh)
 
@@ -45,7 +44,7 @@ configure_security() {
     # Buat baseline SHA-256 hanya untuk file yang tersedia
     local fim_targets=()
     for f in /etc/passwd /etc/shadow /etc/ssh/sshd_config /etc/nginx/nginx.conf /etc/systemd/system/webapp.service; do
-        [[ -f "${f}" ]] && fim_Gtargets+=("${f}")
+        [[ -f "${f}" ]] && fim_targets+=("${f}")
     done
     if [[ "${#fim_targets[@]}" -gt 0 ]]; then
         sudo sha256sum "${fim_targets[@]}" | sudo tee /var/log/sys_baseline.sha256 >/dev/null
