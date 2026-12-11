@@ -25,3 +25,16 @@ Sistem otomasi deployment arsitektur web **3-tier** yang idempoten, aman, dan te
        │ (Localhost TCP 127.0.0.1:3306)
        ▼
 [Tier 3: Isolated MariaDB] (bind-address = 127.0.0.1)
+
+## 3. Struktur Direktori
+
+```text
+Sisop-kel-3/
+├── app/            # Kode aplikasi backend (Python/Gunicorn)
+├── configs/        # Konfigurasi database & layanan pendukung
+├── scripts/        # Skrip modular untuk provisioning, hardening, & otomasi
+├── systemd/        # Unit file systemd (webapp.service)
+├── tests/          # Skrip pengujian & health check (health_check.sh)
+├── deploy.sh       # Skrip orkestrator utama deployment
+├── env.example     # Template variabel lingkungan (environment variables)
+└── RUNBOOK.md      # Panduan operasional & pemeliharaan sistem
