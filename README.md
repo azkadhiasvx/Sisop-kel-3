@@ -316,3 +316,79 @@ envsubst '${APP_PORT} ${DOMAIN_NAME}' \
 ```
 
 Dengan cara ini, hanya variabel `${APP_PORT}` dan `${DOMAIN_NAME}` saja yang diisi dari `.env`, sementara seluruh variabel internal Nginx tetap utuh.
+
+## 7. Security Implementation
+
+Proyek ini menerapkan pendekatan keamanan berlapis (*defense-in-depth*) untuk melindungi aplikasi web, basis data, dan sistem operasi server dari akses yang tidak sah.
+
+### 7.1 Dedicated System User
+
+Aplikasi backend dijalankan menggunakan akun pengguna sistem khusus yang memiliki hak akses minimal (*principle of least privilege*):
+
+```text
+User: webapp
+Group: webapp
+Shell: /sbin/nologin
+```
+
+* Akun `webapp` dibuat sebagai akun sistem (`useradd --system`) tanpa *home directory* dan menggunakan *shell* `/sbin/nologin`.
+* Konfigurasi ini mencegah aplikasi berjalan dengan hak akses `root` serta memblokir upaya *login* interaktif ke server melalui akun aplikasi.
+
+### 7.2 MariaDB Loopback Binding & Hardening
+
+Berkas konfigurasi `configs/database.cnf` (yang disalin menjadi `99-hardening.cnf`) menerapkan pengaturan pengamanan berikut pada MariaDB:
+
+```ini
+[mysqld]
+bind-address = 127.0.0.1
+skip-name-resolve = 1
+local-infile = 0
+```
+
+* **`bind-address = 127.0.0.1`**: Membatasi layanan MariaDB agar hanya menerima koneksi jaringan dari antarmuka lokal (*loopback*), sehingga tidak dapat diakses langsung dari jaringan publik.
+* **`skip-name-resolve = 1`**: Menonaktifkan pencarian DNS balik (*reverse DNS lookup*) untuk mempercepat koneksi sekaligus mencegah potensi pemalsuan nama *host*.
+* **`local-infile = 0`**: Menonaktifkan fitur pembacaan berkas lokal melalui perintah SQL (`LOAD DATA LOCAL INFILE`) untuk mencegah celah eksploitasi pembacaan file sensitif.
+* Selain itu, skrip `03_configure_sec.sh` otomatis menghapus pengguna anonim, menonaktifkan *login* `root` jarak jauh, menghapus database `test`, dan memblokir port `3306` di *firewall*.
+
+### 7.3 *systemd* Sandboxing
+
+Unit layanan `systemd/webapp.service` dilengkapi dengan berbagai direktif isolasi keamanan (*sandboxing*) untuk membatasi ruang gerak proses aplikasi:
+
+```ini
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+NoNewPrivileges=true
+
+ReadWritePaths=/var/www/webapp/data /var/log/webapp
+
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=true
+LockPersonality=true
+CapabilityBoundingSet=
+```
+
+* **Isolasi Sistem Berkas**: Direktif `ProtectSystem=strict`, `ProtectHome=true`, dan `PrivateTmp=true` membuat seluruh sistem berkas menjadi *read-only* bagi aplikasi, kecuali direktori `/var/www/webapp/data` dan `/var/log/webapp` yang diizinkan melalui `ReadWritePaths`.
+* **Pencegahan Eskalasi Hak Akses**: `NoNewPrivileges=true` dan pengosongan `CapabilityBoundingSet=` memastikan proses aplikasi maupun anak prosesnya tidak pernah bisa mendapatkan hak akses `root`.
+* **Perlindungan Kernel & Jaringan**: Membatasi akses ke perangkat fisik (`PrivateDevices=true`), parameter kernel, dan membatasi protokol soket hanya untuk komunikasi jaringan standar (`AF_INET`, `AF_INET6`, `AF_UNIX`).
+
+### 7.4 Firewall & System Hardening Configuration
+
+Pengaturan `firewalld` pada `scripts/03_configure_sec.sh` hanya membuka port layanan publik yang benar-benar diperlukan dan memblokir akses eksternal ke layanan internal:
+
+| Port | Protokol | Status Akses | Fungsi Utama |
+| :--- | :--- | :--- | :--- |
+| `22` | TCP | Terbuka (*Allowed*) | Administrasi server jarak jauh melalui SSH. |
+| `80` | TCP | Terbuka (*Allowed*) | Trafik web publik HTTP menuju Nginx *reverse proxy*. |
+| `443` | TCP | Terbuka (*Allowed*) | Trafik web publik terenkripsi HTTPS menuju Nginx. |
+| `8000` | TCP | Diblokir dari Luar (*Loopback Only*) | Port internal backend Gunicorn (hanya diakses oleh Nginx lokal). |
+| `3306` | TCP | Diblokir dari Luar (*Loopback Only*) | Port internal database MariaDB (hanya diakses oleh aplikasi lokal). |
+
+Selain pembatasan jaringan, skrip keamanan juga menerapkan perlindungan tambahan berikut:
+* **Penonaktifan Layanan Rentan**: Menghentikan dan menonaktifkan layanan warisan yang tidak aman seperti `telnet`, `rsh`, `vsftpd`, `tftp`, dan `snmpd` jika terpasang.
+* **Perlindungan Kredensial & Akun Sistem**: Mengunci izin berkas `/etc/shadow` menjadi `0000`, mengatur hak akses berkas `/var/www/webapp/.env` menjadi `0600`, serta mengunci akun sistem bawaan dengan `UID < 1000`.
+* **Pemantauan Integritas Berkas (*File Integrity Monitoring*)**: Membuat *baseline* hash SHA-256 (`/var/log/sys_baseline.sha256`) untuk berkas konfigurasi kritis dan menjalankan pemeriksaan otomatis setiap hari pukul 02.00 melalui `/etc/cron.d/fim_check`.
