@@ -114,3 +114,28 @@ deploy.sh
  ├── scripts/04_deploy_services.sh
  └── tests/health_check.sh
 ```
+## 4. Prerequisites
+
+Sebelum menjalankan proses instalasi (*deployment*), pastikan server atau mesin virtual (*Virtual Machine*) yang digunakan sudah memenuhi beberapa syarat dasar berikut:
+
+* **Sistem Operasi yang Didukung**: Menggunakan distro Linux berbasis **Debian/Ubuntu** (`ubuntu`, `debian`) atau keluarga **RHEL** (`rhel`, `rocky`, `almalinux`, `fedora`).
+* **Hak Akses Administrator**: Memiliki akses `root` atau akun pengguna dengan hak istimewa `sudo`.
+* **Koneksi Internet Aktif**: Dibutuhkan untuk mengunduh paket sistem dan pustaka Python saat instalasi berlangsung.
+* **Git Terpasang**: Digunakan untuk mengunduh (*clone*) repositori proyek ini ke dalam server.
+* **Berkas Konfigurasi `.env`**: Sudah menyalin templat `env.example` menjadi `.env` dan menyesuaikan isinya (seperti kredensial database dan konfigurasi dasar).
+
+### Required Dependencies
+
+Kamu tidak perlu menginstal paket-paket pendukung secara manual satu per satu. Skrip `scripts/02_install_deps.sh` akan otomatis mendeteksi jenis sistem operasi servermu dan memasang seluruh paket berikut:
+
+| Paket / Dependensi | Fungsi Utama |
+| :--- | :--- |
+| **Nginx** | Bertindak sebagai *reverse proxy* yang menerima trafik publik dan meneruskannya ke aplikasi lokal. |
+| **MariaDB Server** | Sistem manajemen basis data (*database*) untuk menyimpan data aplikasi. |
+| **Python 3 & `python3-pip`** | Lingkungan utama (*runtime*) untuk menjalankan kode backend aplikasi beserta manajer paketnya. |
+| **`gettext` / `gettext-base`** | Menyediakan utilitas `envsubst` untuk mengisi variabel konfigurasi ke dalam templat secara otomatis. |
+| **`firewalld`** | Mengatur pembatasan akses jaringan (*firewall*) agar hanya port tertentu saja yang terbuka ke publik. |
+| **`gnupg`** | Digunakan untuk mengenkripsi hasil cadangan (*backup*) database agar datanya tetap aman. |
+| **`logrotate`** | Mengelola dan merotasi berkas catatan (*log*) sistem secara berkala agar kapasitas penyimpanan tidak penuh. |
+| **`curl`** | Dipakai oleh skrip pengujian untuk mengecek status kesehatan (*health check*) layanan HTTP. |
+| **`apache2-utils` / `httpd-tools`** | Menyediakan utilitas pendukung tambahan untuk pengelolaan dan pengujian web server. |
