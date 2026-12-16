@@ -531,3 +531,92 @@ ab -n 5000 -c 100 http://127.0.0.1/
 ```text
 [Tempelkan output terminal hasil ShellCheck dan ApacheBench di sini]
 ```
+
+## 9. Troubleshooting
+
+Bagian ini merangkum langkah-langkah diagnosis dan perbaikan cepat apabila terjadi kendala operasional pada server setelah proses *deployment* selesai.
+
+### 9.1 SELinux Memblokir Koneksi Nginx ke Backend (502 Bad Gateway)
+
+Pada sistem operasi berbasis **RHEL, Rocky Linux, atau AlmaLinux** dengan mode *SELinux Enforcing*, kebijakan keamanan bawaan secara default memblokir Nginx untuk meneruskan trafik jaringan ke proses backend lokal (`127.0.0.1:8000`).
+
+Periksa status boolean SELinux saat ini:
+
+```bash
+getsebool httpd_can_network_connect
+```
+
+Jika hasilnya `off`, aktifkan izin koneksi jaringan untuk Nginx secara permanen:
+
+```bash
+sudo setsebool -P httpd_can_network_connect 1
+```
+
+### 9.2 Konflik Konfigurasi Situs Bawaan Nginx
+
+Konfigurasi *virtual host* bawaan Nginx dapat bentrok dengan berkas `/etc/nginx/conf.d/webapp.conf` sehingga menampilkan halaman *welcome* bawaan Nginx alih-alih respons JSON aplikasi.
+
+Pada **Ubuntu/Debian**, hapus tautan situs bawaan yang aktif:
+
+```bash
+sudo rm -f /etc/nginx/sites-enabled/default
+```
+
+Pada **RHEL/Rocky/AlmaLinux**, pastikan tidak ada blok `server` port `80` yang bertabrakan di dalam `/etc/nginx/nginx.conf`, lalu validasi ulang seluruh konfigurasi Nginx:
+
+```bash
+sudo nginx -t
+sudo nginx -T
+sudo systemctl reload nginx
+```
+
+### 9.3 Kendala Akses Firewall
+
+Apabila aplikasi tidak dapat diakses dari luar VM meskipun layanan berjalan normal, periksa aturan `firewalld` yang aktif pada server (skrip `03_configure_sec.sh` menggunakan `firewalld` sebagai perimeter utama):
+
+```bash
+sudo firewall-cmd --list-all
+```
+
+Pastikan layanan `ssh` (port `22`), `http` (port `80`), dan `https` (port `443`) sudah diizinkan di zona aktif:
+
+```bash
+sudo firewall-cmd --permanent --add-service=ssh
+sudo firewall-cmd --permanent --add-service=http
+sudo firewall-cmd --permanent --add-service=https
+sudo firewall-cmd --reload
+```
+
+> **Catatan:** Pastikan akses `ssh` selalu terdaftar sebelum memuat ulang atau mengaktifkan *firewall* agar koneksi remote ke VM tidak terputus.
+
+### 9.4 Pemeriksaan & Pemulihan Layanan (*Service Troubleshooting*)
+
+Jika terjadi gangguan pada salah satu komponen *3-tier* (Nginx, Gunicorn backend, atau MariaDB), gunakan perintah berikut untuk memeriksa status, membaca *log*, dan memulai ulang layanan:
+
+**1. Periksa status dan *log* layanan aplikasi (`webapp.service`):**
+
+```bash
+sudo systemctl status webapp.service
+sudo journalctl -u webapp.service -n 50 --no-pager
+```
+
+**2. Mulai ulang layanan aplikasi:**
+
+```bash
+sudo systemctl restart webapp.service
+```
+
+**3. Periksa status layanan Nginx & MariaDB:**
+
+```bash
+sudo systemctl status nginx
+sudo systemctl status mariadb
+```
+
+**4. Periksa peringatan keamanan / integritas file (FIM):**
+
+Jika menerima peringatan perubahan berkas konfigurasi sistem dari *cron* `check_integrity.sh`, periksa log autentikasi sistem:
+
+```bash
+sudo grep -i "FIM" /var/log/secure /var/log/auth.log 2>/dev/null || sudo journalctl -t logger -n 20
+```
