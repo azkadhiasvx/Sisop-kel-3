@@ -17,11 +17,24 @@ Sistem otomasi deployment arsitektur web **3-tier** yang idempoten, aman, dan te
 
 ```mermaid
 flowchart TD
-    Client["Internet / Client"] -->|Port 80/443 TCP| Server
+    Client["Internet / Client"] -->|HTTP Port 80| FW["firewalld Perimeter<br/>(Allow: 22, 80, 443 | Block: 8000, 3306)"]
 
-    subgraph Server["Application Server"]
+    subgraph Server["Application Server (RHEL / Rocky Linux + SELinux Enforcing)"]
         direction TB
-        T1["Tier 1: Nginx Reverse Proxy<br/>(/etc/nginx/conf.d/webapp.conf)"] -->|Localhost HTTP 127.0.0.1:8000| T2["Tier 2: Python/Gunicorn Backend<br/>(systemd: webapp.service, user: webapp)"]
-        T2 -->|Localhost TCP 127.0.0.1:3306| T3["Tier 3: Isolated MariaDB<br/>(bind-address = 127.0.0.1)"]
+        FW --> T1["Tier 1: Nginx Reverse Proxy<br/>(/etc/nginx/conf.d/webapp.conf)<br/>SELinux: httpd_can_network_connect=1"]
+        
+        T1 -->|Localhost HTTP<br/>127.0.0.1:8000| T2["Tier 2: Python Gunicorn Backend (3 Workers)<br/>systemd: webapp.service (user: webapp)<br/>Sandboxed: ProtectSystem=strict, PrivateTmp=true"]
+        
+        T2 -->|Localhost TCP<br/>127.0.0.1:3306| T3["Tier 3: Isolated MariaDB<br/>(/etc/my.cnf.d/database.cnf)<br/>bind-address = 127.0.0.1"]
+
+        subgraph Ops["Security Hardening, Monitoring & Backup"]
+            direction LR
+            FIM["Cron & FIM (check_integrity.sh)<br/>SHA-256 Baseline -> auth.alert"]
+            Backup["Encrypted Backup (backup_db.sh)<br/>mysqldump + GPG -> /var/backups/db"]
+            Log["Log Governance<br/>logrotate (/etc/logrotate.d/stack)"]
+        end
+
+        T3 -.->|mysqldump| Backup
+        T2 -.->|App Logs| Log
     end
 ```
