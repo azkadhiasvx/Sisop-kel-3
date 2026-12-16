@@ -392,3 +392,142 @@ Selain pembatasan jaringan, skrip keamanan juga menerapkan perlindungan tambahan
 * **Penonaktifan Layanan Rentan**: Menghentikan dan menonaktifkan layanan warisan yang tidak aman seperti `telnet`, `rsh`, `vsftpd`, `tftp`, dan `snmpd` jika terpasang.
 * **Perlindungan Kredensial & Akun Sistem**: Mengunci izin berkas `/etc/shadow` menjadi `0000`, mengatur hak akses berkas `/var/www/webapp/.env` menjadi `0600`, serta mengunci akun sistem bawaan dengan `UID < 1000`.
 * **Pemantauan Integritas Berkas (*File Integrity Monitoring*)**: Membuat *baseline* hash SHA-256 (`/var/log/sys_baseline.sha256`) untuk berkas konfigurasi kritis dan menjalankan pemeriksaan otomatis setiap hari pukul 02.00 melalui `/etc/cron.d/fim_check`.
+
+## 8. Testing and Verification
+
+Bagian ini berisi prosedur pengujian serta ruang dokumentasi bukti (*evidence*) untuk memastikan seluruh layanan, isolasi keamanan, dan keandalan sistem berjalan sesuai standar.
+
+### 8.1 Health Check
+
+Jalankan skrip pengujian otomatis bawaan repositori:
+
+```bash
+# Pengecekan standar
+bash tests/health_check.sh
+
+# Pengecekan menyeluruh (termasuk audit keamanan systemd & integritas file)
+sudo bash tests/health_check.sh --full
+```
+
+Skrip pengujian ini memverifikasi hal-hal berikut:
+* Layanan `nginx`, `mariadb`, dan `webapp.service` berstatus aktif (`active`).
+* Endpoint HTTP `http://127.0.0.1/health` merespons dengan status sukses.
+* Port database `3306` dan backend `8000` hanya terikat pada antarmuka lokal (`127.0.0.1`) dan tidak terekspos ke publik.
+* Kapasitas memori *swap* berada dalam batas aman (`< 80%`).
+* *(Mode `--full`)* Skor eksposur keamanan `systemd-analyze security webapp.service` dan kesesuaian *hash* integritas berkas sistem (`check_integrity.sh`).
+
+**Bukti Pengujian (*Test Evidence*):**
+
+```text
+[Tempelkan output terminal hasil menjalankan bash tests/health_check.sh --full di sini]
+```
+
+### 8.2 Idempotency Test
+
+Skrip *deployment* harus dapat dijalankan berulang kali tanpa menimbulkan error, duplikasi konfigurasi, maupun perubahan tak terduga pada sistem:
+
+```bash
+sudo ./deploy.sh && echo "RUN 1 OK"
+
+sha256sum \
+  /etc/nginx/conf.d/webapp.conf \
+  /etc/systemd/system/webapp.service \
+  /var/www/webapp/.env \
+  /var/www/webapp/app.py > /tmp/state1.txt
+
+sudo ./deploy.sh && echo "RUN 2 OK"
+
+sha256sum \
+  /etc/nginx/conf.d/webapp.conf \
+  /etc/systemd/system/webapp.service \
+  /var/www/webapp/.env \
+  /var/www/webapp/app.py > /tmp/state2.txt
+
+diff /tmp/state1.txt /tmp/state2.txt && echo "STATE IDENTICAL"
+```
+
+Verifikasi tambahan untuk memastikan akun sistem dan validasi Nginx tetap konsisten:
+
+```bash
+getent passwd webapp | wc -l
+sudo nginx -t
+bash tests/health_check.sh
+```
+
+**Hasil yang diharapkan (*Expected Results*):**
+* Kedua eksekusi `deploy.sh` selesai tanpa error (`RUN 1 OK` dan `RUN 2 OK`).
+* Pengguna sistem `webapp` hanya terdaftar satu kali (`1`).
+* Validasi sintaks konfigurasi Nginx berhasil (`syntax is ok` / `test is successful`).
+* Nilai *hash* SHA-256 seluruh berkas konfigurasi identik antara eksekusi pertama dan kedua (`STATE IDENTICAL`).
+
+**Bukti Pengujian (*Test Evidence*):**
+
+```text
+[Tempelkan output terminal hasil pengujian idempotency dua kali eksekusi di sini]
+```
+
+### 8.3 *systemd* Security Analysis
+
+Jalankan perintah berikut untuk mengevaluasi tingkat isolasi (*sandboxing*) unit layanan aplikasi:
+
+```bash
+systemd-analyze security webapp.service
+```
+
+**Hasil yang diharapkan (*Expected Result*):** Nilai eksposur keamanan berada pada kategori aman (**skor ≤ 3.5 / SAFE** sesuai target pada `RUNBOOK.md`).
+
+**Bukti Pengujian (*Test Evidence*):**
+
+```text
+[Tempelkan output terminal hasil systemd-analyze security webapp.service di sini]
+```
+
+### 8.4 Process Recovery Test (Chaos Testing)
+
+Uji mekanisme pemulihan otomatis (*auto-restart*) pada `systemd` dengan menghentikan proses utama aplikasi secara paksa (`SIGKILL`):
+
+```bash
+MAIN_PID=$(systemctl show --property MainPID --value webapp.service)
+echo "PID Awal: $MAIN_PID"
+
+sudo kill -9 "$MAIN_PID"
+sleep 5
+
+systemctl status webapp.service | grep "Active: active (running)"
+NEW_PID=$(systemctl show --property MainPID --value webapp.service)
+echo "PID Baru: $NEW_PID"
+```
+
+**Hasil yang diharapkan (*Expected Result*):**
+* Proses awal terhenti seketika setelah menerima sinyal `kill -9`.
+* `systemd` mendeteksi kegagalan proses dan otomatis membangkitkan kembali `webapp.service` (`Restart=always`) dalam waktu kurang dari 5 detik dengan nomor `MainPID` yang baru.
+
+**Bukti Pengujian (*Test Evidence*):**
+
+```text
+[Tempelkan output terminal hasil pengujian process recovery di sini]
+```
+
+### 8.5 ShellCheck & Load Verification
+
+**1. Analisis Statis Skrip Bash (`ShellCheck`):**
+
+```bash
+shellcheck -x deploy.sh scripts/*.sh tests/*.sh
+```
+
+*Hasil yang diharapkan:* Tidak ditemukan peringatan (*warning*) atau kesalahan (*error*) sintaks pada seluruh skrip.
+
+**2. Pengujian Beban HTTP (`ApacheBench`):**
+
+```bash
+ab -n 5000 -c 100 http://127.0.0.1/
+```
+
+*Hasil yang diharapkan:* Seluruh 5.000 permintaan berhasil dilayani (`Failed requests: 0`).
+
+**Bukti Pengujian (*Test Evidence*):**
+
+```text
+[Tempelkan output terminal hasil ShellCheck dan ApacheBench di sini]
+```
