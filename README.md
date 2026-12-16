@@ -58,3 +58,59 @@ flowchart TD
 5. Respons dikembalikan melalui Gunicorn dan Nginx menuju klien, sementara `logrotate`, pemeriksaan integritas SHA-256 (FIM) per jam, serta pencadangan `mysqldump` terenkripsi GPG berjalan secara asinkron di latar belakang.
 
 Baik layanan *backend* aplikasi (`127.0.0.1:8000`) maupun basis data (`127.0.0.1:3306`) secara sengaja diikat (*bound*) pada antarmuka *loopback* lokal dan diblokir pada tingkat *firewall*, sehingga mencegah akses langsung dari jaringan eksternal.
+## 3. Repository Structure
+
+```text
+Sisop-kel-3/
+├── README.md
+├── RUNBOOK.md
+├── deploy.sh
+├── env.example
+├── .gitignore
+│
+├── app/
+│   ├── app.py
+│   └── requirements.txt
+│
+├── systemd/
+│   └── webapp.service
+│
+├── configs/
+│   ├── nginx.conf.template
+│   └── database.cnf
+│
+├── scripts/
+│   ├── 01_setup_users.sh
+│   ├── 02_install_deps.sh
+│   ├── 03_configure_sec.sh
+│   ├── 04_deploy_services.sh
+│   ├── backup_db.sh
+│   └── check_integrity.sh
+│
+└── tests/
+    └── health_check.sh
+```
+
+### Penjelasan Singkat Struktur Folder
+
+* **`deploy.sh` & `env.example`**: Skrip utama untuk menjalankan seluruh proses instalasi secara otomatis, beserta templat pengaturan variabel lingkungan (`.env`) seperti port aplikasi, nama domain, dan kredensial database.
+* **`RUNBOOK.md`**: Panduan operasional harian, langkah pemulihan (*recovery*), dan solusi penanganan kendala (*troubleshooting*) server.
+* **`app/`**: Berisi kode utama aplikasi web Python (`app.py`) beserta daftar pustaka yang dibutuhkan (`requirements.txt`).
+* **`configs/`**: Menyimpan templat pengaturan *reverse proxy* Nginx (`nginx.conf.template`) dan pengaturan keamanan database MariaDB (`database.cnf`).
+* **`systemd/`**: Berisi berkas layanan (`webapp.service`) agar aplikasi Gunicorn bisa berjalan otomatis di latar belakang dengan pembatasan akses (*sandboxing*).
+* **`scripts/`**: Kumpulan skrip otomatisasi yang dibagi sesuai fungsinya—mulai dari pembuatan akun pengguna (`01`), instalasi paket (`02`), pengamanan sistem (`03`), hingga aktivasi layanan (`04`), ditambah skrip *backup* terenkripsi (`backup_db.sh`) dan pemantauan integritas file (`check_integrity.sh`).
+* **`tests/`**: Berisi skrip pengujian otomatis (`health_check.sh`) untuk memastikan seluruh layanan berjalan normal setelah proses instalasi selesai.
+
+### Deployment Execution Order
+
+Saat skrip utama `deploy.sh` dijalankan, sistem akan mengeksekusi tahapan instalasi dan konfigurasi secara berurutan dari atas ke bawah sebagai berikut:
+
+```text
+deploy.sh
+ ├── load_env & preflight_checks (Validasi file .env, hak akses root, & kelengkapan file)
+ ├── scripts/01_setup_users.sh
+ ├── scripts/02_install_deps.sh
+ ├── scripts/03_configure_sec.sh
+ ├── scripts/04_deploy_services.sh
+ └── tests/health_check.sh
+```
