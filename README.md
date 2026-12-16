@@ -662,3 +662,67 @@ Riwayat lengkap kontribusi dan statistik *commit* di dalam repositori dapat dipe
 ```bash
 git shortlog -sn --all
 ```
+## 11. Project Acceptance Checklist
+
+Proyek ini dinyatakan selesai dan siap diserahkan (*handover*) apabila seluruh kriteria penerimaan berikut telah terpenuhi:
+
+- [ ] Proses *deployment* berhasil dijalankan pada mesin virtual (VM) Linux yang didukung (*Ubuntu 24.04 LTS* atau *RHEL/Rocky Linux*).
+- [ ] Menjalankan `sudo ./deploy.sh` sebanyak dua kali berturut-turut tidak menghasilkan error (*idempotent*).
+- [ ] Keempat modul skrip utama (`01_setup_users.sh`, `02_install_deps.sh`, `03_configure_sec.sh`, dan `04_deploy_services.sh`) tereksekusi dengan sukses.
+- [ ] Aplikasi backend berjalan di bawah akun sistem khusus non-root (`webapp`) dengan *shell* `/sbin/nologin`.
+- [ ] Layanan MariaDB hanya mendengarkan koneksi pada antarmuka lokal `127.0.0.1:3306` dan terblokir dari jaringan publik.
+- [ ] Nginx berhasil bertindak sebagai *reverse proxy* meneruskan trafik HTTP dari port `80` ke backend lokal `127.0.0.1:8000`.
+- [ ] Endpoint `http://localhost/health` mengembalikan respons HTTP `200` (`{"status":"healthy"}`).
+- [ ] Skrip pengujian `tests/health_check.sh` melaporkan seluruh pemeriksaan berstatus `[PASS]`.
+- [ ] Menghentikan layanan aplikasi secara sengaja menghasilkan status gagal pada pengujian *health check*.
+- [ ] `systemd` secara otomatis membangkitkan kembali proses aplikasi (`webapp.service`) setelah dihentikan paksa (`kill -9`).
+- [ ] Hasil audit keamanan `systemd-analyze security webapp.service` telah dicatat dan memenuhi target aman (**skor ≤ 3.5**).
+- [ ] Analisis statis `ShellCheck` tidak menemukan peringatan (*warning*) atau kesalahan (*error*) pada seluruh skrip Bash.
+- [ ] Konfigurasi dan *hash* berkas hasil *deployment* tetap identik setelah eksekusi kedua.
+- [ ] Kelima anggota tim telah berkontribusi secara aktif melalui *commit* Git dan *Pull Request* di repositori.
+- [ ] Tidak ada berkas kredensial sensitif (`.env` maupun kunci privat GPG) yang ikut terunggah ke dalam repositori.
+
+## 12. `.gitignore`
+
+Repositori ini mengecualikan berkas konfigurasi lingkungan sensitif, catatan *log* operasional, kunci enkripsi, dan artefak sementara Python agar tidak ikut terunggah ke Git:
+
+```gitignore
+# Environment variables and secrets
+.env
+*.env
+
+# Deployment & application logs
+deploy.log
+*.log
+
+# Python cache & virtual environments
+__pycache__/
+*.py[cod]
+venv/
+.venv/
+
+# Backup & encryption keys
+*.sql.gpg
+*.asc
+*.key
+```
+
+## 13. Project Information
+
+* **Mata Kuliah (*Course*):** Sistem Operasi (Praktikum & Team-Based Project)
+* **Milestone:** UK5 Milestone 2, Milestone 3, & Final Handover
+* **Tahun Akademik (*Academic Year*):** 2026
+* **Program Studi:** D4 Teknologi Informasi dan Kecerdasan Artifisial (TIKA-A), Sekolah Vokasi UNS
+* **Ukuran Tim (*Team Size*):** 5 Anggota (Kelompok 3 — [Sisop-kel-3](https://github.com/azkadhiasvx/Sisop-kel-3))
+* **Teknologi Utama (*Primary Technologies*):**
+  * Bash Scripting (`set -Eeuo pipefail`)
+  * Linux `systemd` (Service Sandboxing & Auto-Recovery)
+  * Nginx (Reverse Proxy)
+  * Python 3, Flask & Gunicorn (WSGI Backend)
+  * MariaDB Server (Isolated Loopback Database)
+  * `firewalld`, SELinux & GnuPG (Security Hardening & Encrypted Backup)
+  * Git, GitHub Pull Requests & ShellCheck
+
+---
+
+*Dikembangkan sebagai bagian dari proyek mata kuliah Sistem Operasi — Kelompok 3 STARTIKA A (2026).*
