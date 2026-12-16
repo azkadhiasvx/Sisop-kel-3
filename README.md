@@ -139,3 +139,95 @@ Kamu tidak perlu menginstal paket-paket pendukung secara manual satu per satu. S
 | **`logrotate`** | Mengelola dan merotasi berkas catatan (*log*) sistem secara berkala agar kapasitas penyimpanan tidak penuh. |
 | **`curl`** | Dipakai oleh skrip pengujian untuk mengecek status kesehatan (*health check*) layanan HTTP. |
 | **`apache2-utils` / `httpd-tools`** | Menyediakan utilitas pendukung tambahan untuk pengelolaan dan pengujian web server. |
+## 5. Installation and Quick Start
+
+Ikuti langkah-langkah berikut secara berurutan untuk menyiapkan dan menjalankan aplikasi di server Linux-mu.
+
+### Step 1. Clone the Repository
+
+Unduh repositori proyek ini ke dalam server dan masuk ke direktori utamanya:
+
+```bash
+git clone [https://github.com/azkadhiasvx/Sisop-kel-3.git](https://github.com/azkadhiasvx/Sisop-kel-3.git)
+cd Sisop-kel-3
+```
+
+### Step 2. Create the Environment File
+
+Salin berkas templat `env.example` menjadi `.env`:
+
+```bash
+cp env.example .env
+```
+
+### Step 3. Configure Environment Variables
+
+Buka berkas `.env` menggunakan editor teks (seperti `nano`) untuk menyesuaikan konfigurasi database dan aplikasi:
+
+```bash
+nano .env
+```
+
+Contoh isi konfigurasi di dalam berkas `.env`:
+
+```env
+DB_NAME=webapp_db
+DB_USER=webapp_user
+DB_PASS=GANTI_DENGAN_PASSWORD_AMAN
+APP_PORT=8000
+DOMAIN_NAME=_
+ENV_MODE=production
+```
+
+> **Catatan Penting:** Pastikan kamu mengganti nilai `DB_PASS` dengan kata sandi yang kuat dan unik. Berkas `.env` menyimpan kredensial sensitif dan sudah didaftarkan di `.gitignore` agar tidak ikut terunggah ke Git.
+
+### Step 4. Execute Deployment
+
+Berikan izin eksekusi pada skrip utama dan jalankan menggunakan hak akses `root` atau `sudo`:
+
+```bash
+chmod +x deploy.sh
+sudo ./deploy.sh
+```
+
+Saat dijalankan, skrip `deploy.sh` akan melakukan tahapan berikut secara otomatis:
+
+1. Memuat variabel dari berkas `.env` dan memeriksa kelengkapan file proyek serta hak akses `root`.
+2. Membuat pengguna sistem khusus aplikasi (`webapp`) dan struktur direktori kerja (`scripts/01_setup_users.sh`).
+3. Menginstal seluruh paket pendukung sistem dan pustaka Python yang dibutuhkan (`scripts/02_install_deps.sh`).
+4. Mengonfigurasi keamanan database MariaDB, aturan *firewall*, serta izin berkas (`scripts/03_configure_sec.sh`).
+5. Menyiapkan layanan *systemd* untuk Gunicorn dan mengaktifkan *reverse proxy* Nginx (`scripts/04_deploy_services.sh`).
+6. Menjalankan pengujian otomatis akhir untuk memastikan seluruh layanan aktif (`tests/health_check.sh`).
+
+### Step 5. Verify Deployment
+
+Meskipun skrip `deploy.sh` sudah menjalankan pengujian otomatis di akhir proses, kamu bisa memverifikasi kondisi sistem secara manual kapan saja dengan perintah berikut:
+
+**1. Pengecekan Standar (Layanan, Port, Swap, & Endpoint):**
+
+```bash
+bash tests/health_check.sh
+```
+
+**2. Pengecekan Lengkap (Termasuk Audit Keamanan *Systemd* & Integritas File):**
+
+```bash
+sudo bash tests/health_check.sh --full
+```
+
+**Hasil yang diharapkan (*Expected Result*):** Seluruh pemeriksaan menampilkan status **`[PASS]`** tanpa ada pesan **`[FAIL]`**.
+
+Kamu juga bisa menguji akses ke aplikasi secara langsung melalui browser atau perintah `curl`:
+
+* **Halaman Utama Aplikasi** (mengembalikan status koneksi aplikasi & database dalam format JSON):
+  ```bash
+  curl http://localhost/
+  ```
+  *Respon yang diharapkan:* `{"database":"connected","status":"running"}`
+
+* **Endpoint Pemeriksaan Kesehatan (*Health Check*):**
+  ```bash
+  curl http://localhost/health
+  ```
+  *Respon yang diharapkan:* `{"status":"healthy"}`
+  
