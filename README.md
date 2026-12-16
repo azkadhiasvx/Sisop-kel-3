@@ -620,3 +620,45 @@ Jika menerima peringatan perubahan berkas konfigurasi sistem dari *cron* `check_
 ```bash
 sudo grep -i "FIM" /var/log/secure /var/log/auth.log 2>/dev/null || sudo journalctl -t logger -n 20
 ```
+
+## 10. Git Collaboration and Contribution Log
+
+Proyek ini menerapkan alur kerja kolaborasi berbasis *branch* (*feature-branch workflow*) untuk membagi tanggung jawab pengembangan secara terstruktur di antara kelima anggota tim.
+
+### 10.1 Branch Structure
+
+| Anggota / Akun GitHub | Branch | Fokus Tanggung Jawab |
+| :--- | :--- | :--- |
+| **Aqila Azka** (`azkadhiasvx`) | `feat/deploy-orchestrator` | Orkestrasi *deployment* utama (`deploy.sh`), inisialisasi repositori, dan konfigurasi `env.example`. |
+| **Alya** (`alyanaa2011-arch`) | `feat/provisioning-deps` | Pembuatan akun sistem (`01_setup_users.sh`), instalasi dependensi multi-distro (`02_install_deps.sh`), dan konfigurasi MariaDB (`configs/database.cnf`). |
+| **Celin** (`Michelin15`) | `feat/systemd-nginx` | Aplikasi backend Flask (`app/app.py`), unit layanan *systemd* (`systemd/webapp.service`), template Nginx, dan penyusunan dokumentasi `README.md`. |
+| **Dienysa** (`dienysaardita19`) | `feat/security-hardening` | Pengamanan sistem & firewall (`03_configure_sec.sh`), pemantauan integritas file (FIM), *logrotate*, dan skrip *backup* terenkripsi (`backup_db.sh`). |
+| **Ahmad Nabil** (`nabilaqlany98`) | `feat/qa-docs` | Pengujian otomatis (`tests/health_check.sh`) dan penyusunan buku panduan operasional (`RUNBOOK.md`). |
+
+Branch `main` dijaga tetap stabil sebagai branch utama produksi. Seluruh perubahan dikembangkan di *feature branch* masing-masing dan digabungkan ke `main` melalui mekanisme **Pull Request (PR)** serta peninjauan (*code review*) oleh anggota tim lainnya.
+
+### 10.2 Pull Request Review Chain
+
+| Pull Request | Asal Branch | Ringkasan Perubahan | Peninjau / Merger |
+| :--- | :--- | :--- | :--- |
+| **PR #1** (`370c3db`) | `feat/deploy-orchestrator` | Penambahan `env.example` dan skrip orkestrator modular `deploy.sh`. | `azkadhiasvx` |
+| **PR #2 & #3** (`a70f306`, `bfbf3ba`) | `feat/security-hardening` | Implementasi *hardening* keamanan CIS, FIM, `logrotate`, dan `backup_db.sh`. | `azkadhiasvx` |
+| **PR #4** (`d7685d1`) | `feat/systemd-nginx` | Penambahan backend `app.py`, unit `webapp.service`, template Nginx, dan `04_deploy_services.sh`. | `dienysaardita91` |
+| **PR #5** (`cbbded7`) | `feat/qa-docs` | Penambahan skrip pengujian `health_check.sh` dan dokumentasi `RUNBOOK.md`. | `azkadhiasvx` |
+| **PR #6** (`9526f66`) | `feat/provisioning-deps` | Penambahan konfigurasi database, *provisioning* user, dan instalasi dependensi multi-distro. | `azkadhiasvx` |
+
+### 10.3 Contribution Log
+
+| Anggota (`GitHub`) | Kontribusi Utama | Berkas / Komponen | Kode Hash Commit |
+| :--- | :--- | :--- | :--- |
+| **Aqila Azka** (`azkadhiasvx`) | Orkestrasi *deployment*, konfigurasi lingkungan, dan integrasi *Pull Request* | `deploy.sh`, `env.example`, `.gitignore` | `3584022`, `ec0053b`, `0c1be96`, `934dffd`, `4680eb5` |
+| **Alya** (`alyanaa2011-arch`) | *Provisioning* pengguna sistem, instalasi dependensi multi-distro, dan konfigurasi MariaDB | `scripts/01_setup_users.sh`, `scripts/02_install_deps.sh`, `configs/database.cnf` | `ab79d1c` |
+| **Celin** (`Michelin15`) | Pengembangan backend Flask, konfigurasi *systemd* & Nginx, serta dokumentasi `README.md` | `app/app.py`, `systemd/webapp.service`, `configs/nginx.conf.template`, `scripts/04_deploy_services.sh`, `README.md` | `6dff23f`, `79f9e23`, `c15e1e1`, `d60bdd9` |
+| **Dienysa** (`dienysaardita19`) | Implementasi keamanan CIS, firewall, FIM, rotasi *log*, dan skrip *backup* terenkripsi | `scripts/03_configure_sec.sh`, `scripts/backup_db.sh` | `cd23fbe`, `edb4c37` |
+| **Ahmad Nabil** (`nabilaqlany98`) | Pengujian otomatis kesehatan sistem (*health check*) dan penyusunan *runbook* operasional | `tests/health_check.sh`, `RUNBOOK.md` | `9044f28` |
+
+Riwayat lengkap kontribusi dan statistik *commit* di dalam repositori dapat diperiksa kapan saja menggunakan perintah:
+
+```bash
+git shortlog -sn --all
+```
