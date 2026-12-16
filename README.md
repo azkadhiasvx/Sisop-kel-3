@@ -14,27 +14,14 @@ Sistem otomasi deployment arsitektur web **3-tier** yang idempoten, aman, dan te
 | 5 | 21116152610005 | Ahmad Nabil Aqlany | QA, Chaos Testing & Documentation | `feat/qa-docs` |
 
 ## 2. System Architecture
-```text
-[Internet / Client]
-       │ (Port 80/443 TCP)
-       ▼
-[Tier 1: Nginx Reverse Proxy] (/etc/nginx/conf.d/webapp.conf)
-       │ (Localhost HTTP 127.0.0.1:8000)
-       ▼
-[Tier 2: Python/Gunicorn Backend] (systemd: webapp.service, user: webapp)
-       │ (Localhost TCP 127.0.0.1:3306)
-       ▼
-[Tier 3: Isolated MariaDB] (bind-address = 127.0.0.1)
 
-## 3. Struktur Direktori
+```mermaid
+flowchart TD
+    Client["Internet / Client"] -->|Port 80/443 TCP| Server
 
-```text
-Sisop-kel-3/
-├── app/            # Kode aplikasi backend (Python/Gunicorn)
-├── configs/        # Konfigurasi database & layanan pendukung
-├── scripts/        # Skrip modular untuk provisioning, hardening, & otomasi
-├── systemd/        # Unit file systemd (webapp.service)
-├── tests/          # Skrip pengujian & health check (health_check.sh)
-├── deploy.sh       # Skrip orkestrator utama deployment
-├── env.example     # Template variabel lingkungan (environment variables)
-└── RUNBOOK.md      # Panduan operasional & pemeliharaan sistem
+    subgraph Server["Application Server"]
+        direction TB
+        T1["Tier 1: Nginx Reverse Proxy<br/>(/etc/nginx/conf.d/webapp.conf)"] -->|Localhost HTTP 127.0.0.1:8000| T2["Tier 2: Python/Gunicorn Backend<br/>(systemd: webapp.service, user: webapp)"]
+        T2 -->|Localhost TCP 127.0.0.1:3306| T3["Tier 3: Isolated MariaDB<br/>(bind-address = 127.0.0.1)"]
+    end
+```
