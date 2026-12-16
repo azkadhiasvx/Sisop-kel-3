@@ -231,3 +231,88 @@ Kamu juga bisa menguji akses ke aplikasi secara langsung melalui browser atau pe
   ```
   *Respon yang diharapkan:* `{"status":"healthy"}`
   
+## 6. Configuration
+
+### 6.1 Environment Variables
+
+Seluruh pengaturan utama aplikasi dan database dimuat dari berkas `.env` (yang disalin ke `/var/www/webapp/.env` dengan hak akses ketat `0600` saat proses *deployment* berlangsung):
+
+| Variabel | Contoh Nilai | Keterangan | Sifat |
+| :--- | :--- | :--- | :--- |
+| `DB_NAME` | `webapp_db` | Nama database MariaDB yang dibuat dan dipakai oleh aplikasi. | Wajib (*Required*) |
+| `DB_USER` | `webapp_user` | Nama pengguna (*username*) database khusus aplikasi. | Wajib (*Required*) |
+| `DB_PASS` | *Rahasia* | Kata sandi untuk akun database `DB_USER` dan akun `root` MariaDB. | Wajib (*Required*) |
+| `APP_PORT` | `8000` | Port lokal tempat layanan backend Gunicorn berjalan. | Opsional (*default*: `8000`) |
+| `DOMAIN_NAME` | `_` | Nama domain atau *server_name* pada konfigurasi *virtual host* Nginx. | Opsional (*default*: `_`) |
+| `ENV_MODE` | `production` | Penanda mode lingkungan aplikasi yang sedang dijalankan. | Opsional (*default*: `production`) |
+
+### 6.2 Important System Paths
+
+Berikut adalah daftar direktori dan berkas konfigurasi penting yang dibuat serta dikelola oleh skrip otomatisasi di dalam server:
+
+| Jalur (*Path*) | Fungsi Utama |
+| :--- | :--- |
+| `/var/www/webapp` | Direktori utama aplikasi tempat kode `app.py` dan `.env` disimpan. |
+| `/var/www/webapp/data` | Direktori penyimpanan data aplikasi dengan izin tulis terbatas untuk user `webapp`. |
+| `/var/log/webapp` | Direktori penyimpanan catatan (*log*) aktivitas aplikasi web. |
+| `/etc/systemd/system/webapp.service` | Berkas unit *systemd* yang mengatur layanan Gunicorn beserta pembatasan keamanannya. |
+| `/etc/nginx/conf.d/webapp.conf` | Berkas konfigurasi *reverse proxy* Nginx hasil *rendering* dari `nginx.conf.template`. |
+| `/etc/mysql/mariadb.conf.d/99-hardening.cnf` | Berkas pengamanan (*hardening*) MariaDB untuk sistem operasi berbasis **Debian/Ubuntu**. |
+| `/etc/my.cnf.d/99-hardening.cnf` | Berkas pengamanan (*hardening*) MariaDB untuk sistem operasi berbasis **RHEL/Rocky/AlmaLinux**. |
+| `/etc/logrotate.d/stack` | Aturan rotasi berkas *log* aplikasi agar kapasitas penyimpanan server tidak cepat penuh. |
+| `/usr/local/bin/check_integrity.sh` | Skrip pemantau integritas sistem (*File Integrity Monitoring*) yang dijalankan berkala via cron (`/etc/cron.d/fim_check`). |
+
+### 6.3 Technical Design Decisions
+
+Beberapa keputusan teknis utama yang diterapkan dalam arsitektur dan skrip *deployment* proyek ini:
+
+#### A. Penggunaan `Wants=` dibandingkan `Requires=` pada *systemd*
+
+Pada berkas unit `systemd/webapp.service`, layanan aplikasi dikonfigurasi menggunakan:
+
+```ini
+After=network.target mariadb.service
+Wants=mariadb.service
+```
+
+* **`Wants=`** membentuk ketergantungan yang bersifat lunak (*weak dependency*): *systemd* akan berupaya menjalankan `mariadb.service` bersamaan dengan aplikasi, tetapi layanan aplikasi tidak langsung diblokir untuk menyala jika database mengalami keterlambatan *startup*.
+* **`Requires=`** membentuk ketergantungan keras (*strong dependency*), di mana kegagalan pada database akan langsung menghentikan layanan aplikasi secara paksa.
+* Pendekatan `Wants=` dipilih agar layanan backend tetap dapat berjalan mandiri dan melaporkan status kesehatannya secara informatif melalui *endpoint* aplikasi saat koneksi database sedang dipulihkan.
+
+#### B. Penanganan Error Ketat dengan `set -Eeuo pipefail`
+
+Seluruh skrip Bash di dalam proyek ini diawali dengan opsi pengaman berikut:
+
+```bash
+set -Eeuo pipefail
+```
+
+* **`-E`**: Memastikan mekanisme jebakan error (*ERR trap*) tetap diwariskan ke dalam fungsi-fungsi Bash sehingga pesan kesalahan dapat dilaporkan dengan akurat.
+* **`-e`**: Menghentikan eksekusi skrip seketika apabila ada perintah yang gagal (*exit status* bukan nol).
+* **`-u`**: Menganggap penggunaan variabel yang belum didefinisikan sebagai kesalahan agar tidak terjadi kekosongan nilai konfigurasi.
+* **`-o pipefail`**: Memastikan rangkaian perintah berantai (*pipeline*) dianggap gagal jika salah satu perintah di tengahnya mengalami error.
+
+#### C. Pembuatan Direktori Sekaligus Pengaturan Hak Akses dengan `install -d`
+
+Alih-alih menjalankan perintah `mkdir`, `chown`, dan `chmod` secara terpisah, skrip `01_setup_users.sh` menggunakan perintah atomik `install -d`:
+
+```bash
+sudo install -d -o webapp -g webapp -m 0750 \
+  /var/www/webapp \
+  /var/www/webapp/data \
+  /var/log/webapp
+```
+
+Cara ini membuat direktori sekaligus menetapkan pemilik (`webapp:webapp`) dan izin akses (`0750`) dalam satu langkah yang konsisten serta aman dijalankan berulang kali (*idempotent*).
+
+#### D. Substitusi Variabel Terbatas dengan `envsubst`
+
+Berkas `configs/nginx.conf.template` memuat variabel internal bawaan Nginx seperti `$host`, `$remote_addr`, dan `$scheme`. Jika `envsubst` dijalankan tanpa batasan, variabel bawaan Nginx tersebut akan ikut terhapus dan diganti string kosong. Oleh karena itu, skrip `04_deploy_services.sh` membatasi variabel yang disubstitusi secara eksplisit:
+
+```bash
+envsubst '${APP_PORT} ${DOMAIN_NAME}' \
+  < configs/nginx.conf.template \
+  > /etc/nginx/conf.d/webapp.conf
+```
+
+Dengan cara ini, hanya variabel `${APP_PORT}` dan `${DOMAIN_NAME}` saja yang diisi dari `.env`, sementara seluruh variabel internal Nginx tetap utuh.
