@@ -38,22 +38,23 @@ flowchart TD
         T2 -.->|App Logs| Log
     end
 ```
+
 ### Architecture Components
 
-| Tier / Layer | Component | Description |
+| Tier / Layer | Komponen | Deskripsi |
 | :--- | :--- | :--- |
-| **Perimeter** | `firewalld` & SELinux | Filters public traffic (allows ports `22`, `80`, `443`; blocks `8000` and `3306`) and enables `httpd_can_network_connect=1` so Nginx can proxy locally. |
-| **Tier 1** | Nginx Reverse Proxy | Listens on public port `80` (`/etc/nginx/conf.d/webapp.conf`) and forwards HTTP requests to the local backend with real client IP headers. |
-| **Tier 2** | Python Gunicorn Backend | Runs 3 workers via `webapp.service` under the dedicated non-root `webapp` user on `127.0.0.1:8000`, isolated with kernel sandboxing (`ProtectSystem=strict`, `PrivateTmp=true`, `NoNewPrivileges=true`). |
-| **Tier 3** | Isolated MariaDB | Stores application data on `127.0.0.1:3306` (`/etc/my.cnf.d/database.cnf`) with `bind-address = 127.0.0.1`, `skip-name-resolve=1`, and `local-infile=0`. |
-| **Security & Ops** | FIM, Logrotate & Backup | Runs hourly SHA-256 integrity checks (`check_integrity.sh` -> `auth.alert`), rotates service logs (`/etc/logrotate.d/stack`), and creates GPG-encrypted database backups (`backup_db.sh`). |
+| **Perimeter** | `firewalld` & SELinux | Menyaring trafik publik (membuka port `22`, `80`, `443`; memblokir `8000` dan `3306`) serta mengaktifkan `httpd_can_network_connect=1` agar Nginx dapat meneruskan trafik secara lokal. |
+| **Tier 1** | Nginx Reverse Proxy | Mendengarkan trafik pada port publik `80` (`/etc/nginx/conf.d/webapp.conf`) dan meneruskan permintaan HTTP ke *backend* lokal beserta *header* IP asli klien. |
+| **Tier 2** | Python Gunicorn Backend | Menjalankan 3 *workers* melalui `webapp.service` di bawah akun *non-root* khusus `webapp` pada `127.0.0.1:8000`, terisolasi dengan *kernel sandboxing* (`ProtectSystem=strict`, `PrivateTmp=true`, `NoNewPrivileges=true`). |
+| **Tier 3** | Isolated MariaDB | Menyimpan data aplikasi pada `127.0.0.1:3306` (`/etc/my.cnf.d/database.cnf`) dengan konfigurasi `bind-address = 127.0.0.1`, `skip-name-resolve=1`, dan `local-infile=0`. |
+| **Security & Ops** | FIM, Logrotate & Backup | Menjalankan pengecekan integritas SHA-256 setiap jam (`check_integrity.sh` -> `auth.alert`), merotasi log layanan (`/etc/logrotate.d/stack`), dan membuat cadangan database terenkripsi GPG (`backup_db.sh`). |
 
 ### Request Flow
 
-1. A client sends an HTTP request to the server on port `80`, which passes through the `firewalld` perimeter.
-2. Nginx receives the request and forwards it internally to `127.0.0.1:8000` (permitted by SELinux policy).
-3. The sandboxed Python Gunicorn workers (`webapp.service`) process the application logic.
-4. When data persistence is required, the backend connects to MariaDB strictly over the local loopback interface at `127.0.0.1:3306`.
-5. The response is returned back through Gunicorn and Nginx to the client, while `logrotate`, hourly SHA-256 FIM, and GPG-encrypted `mysqldump` operate asynchronously in the background.
+1. Klien mengirimkan permintaan (*request*) HTTP ke server melalui port `80`, yang kemudian disaring terlebih dahulu oleh perimeter `firewalld`.
+2. Nginx menerima permintaan tersebut dan meneruskannya secara internal ke `127.0.0.1:8000` (diizinkan oleh kebijakan SELinux `httpd_can_network_connect=1`).
+3. *Worker* Python Gunicorn (`webapp.service`) yang berjalan dalam lingkungan terisolasi (*sandboxed*) memproses logika aplikasi.
+4. Saat membutuhkan penyimpanan atau pengambilan data, *backend* terhubung ke MariaDB secara eksklusif melalui antarmuka *loopback* lokal di `127.0.0.1:3306`.
+5. Respons dikembalikan melalui Gunicorn dan Nginx menuju klien, sementara `logrotate`, pemeriksaan integritas SHA-256 (FIM) per jam, serta pencadangan `mysqldump` terenkripsi GPG berjalan secara asinkron di latar belakang.
 
-Both the application backend (`127.0.0.1:8000`) and database (`127.0.0.1:3306`) are intentionally bound to the local loopback interface and blocked at the firewall level, preventing any direct external access.
+Baik layanan *backend* aplikasi (`127.0.0.1:8000`) maupun basis data (`127.0.0.1:3306`) secara sengaja diikat (*bound*) pada antarmuka *loopback* lokal dan diblokir pada tingkat *firewall*, sehingga mencegah akses langsung dari jaringan eksternal.
